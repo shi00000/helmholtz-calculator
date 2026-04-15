@@ -2,46 +2,106 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <title>Helmholtz Resonator Designer</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WhistleSense Designer | torapon.dev</title>
     <style>
-        body { font-family: sans-serif; max-width: 600px; margin: 20px auto; padding: 0 10px; }
-        .input-group { margin-bottom: 15px; }
-        label { display: block; margin-bottom: 5px; }
-        input { width: 100%; padding: 8px; box-sizing: border-box; }
-        .result { background: #f0f4f8; padding: 15px; border-radius: 8px; font-weight: bold; }
+        :root { --primary: #0070f3; --bg: #f4f7f9; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.6; color: #333; max-width: 800px; margin: 0 auto; padding: 20px; background: var(--bg); }
+        .card { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        h1 { color: var(--primary); font-size: 1.5rem; border-bottom: 2px solid var(--primary); padding-bottom: 10px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; }
+        .input-group { display: flex; flex-direction: column; }
+        label { font-weight: bold; font-size: 0.9rem; margin-bottom: 5px; color: #555; }
+        input { padding: 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 1rem; }
+        input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px rgba(0,112,243,0.2); }
+        .highlight { background: #eef6ff; border-left: 4px solid var(--primary); }
+        .params-3d { margin-top: 20px; padding-top: 20px; border-top: 1px solid #eee; }
+        code { background: #eee; padding: 2px 5px; border-radius: 4px; font-family: monospace; }
     </style>
 </head>
 <body>
-    <h1>ヘルムホルツ共鳴器 設計ツール</h1>
-    <div class="input-group">
-        <label>容積 V (cm³)</label>
-        <input type="number" id="volume" value="100" oninput="calculate()">
-    </div>
-    <div class="input-group">
-        <label>ネック半径 r (mm)</label>
-        <input type="number" id="radius" value="10" oninput="calculate()">
-    </div>
-    <div class="input-group">
-        <label>ネック長さ L (mm)</label>
-        <input type="number" id="length" value="20" oninput="calculate()">
-    </div>
-    <div class="result">
-        計算された共鳴周波数: <span id="frequency">-</span> Hz
+
+<div class="card">
+    <h1>ヘルムホルツ共鳴器 双方向設計ツール</h1>
+    <p><small>※値を変更すると、それ以外の項目が自動計算されます。</small></p>
+
+    <div class="grid">
+        <div class="input-group highlight">
+            <label>ターゲット周波数 f (Hz)</label>
+            <input type="number" id="freq" value="1000" step="10">
+        </div>
+        <div class="input-group">
+            <label>空洞容積 V (cm³ / mL)</label>
+            <input type="number" id="vol" value="50" step="0.1">
+        </div>
+        <div class="input-group">
+            <label>ネック半径 r (mm)</label>
+            <input type="number" id="rad" value="5" step="0.1">
+        </div>
+        <div class="input-group">
+            <label>ネック長さ L (mm)</label>
+            <input type="number" id="len" value="10" step="0.1">
+        </div>
     </div>
 
-    <script>
-        function calculate() {
-            const V = parseFloat(document.getElementById('volume').value) * 1e-6; // m³に変換
-            const r = parseFloat(document.getElementById('radius').value) * 1e-3; // mに変換
-            const L = parseFloat(document.getElementById('length').value) * 1e-3; // mに変換
-            const c = 343; // 音速 m/s
-            const S = Math.PI * Math.pow(r, 2);
-            const delta = 1.6 * r; // 開口端補正（片側フランジあり想定）
+    <div class="params-3d">
+        <h3>🛠 3Dモデル用パラメータ (Fusion 360 / Rhino)</h3>
+        <div class="grid">
+            <div class="input-group">
+                <label>壁の厚み (mm)</label>
+                <input type="number" id="wall" value="2" step="0.1">
+            </div>
+            <div class="input-group">
+                <label>外径 D (mm) ※計算値</label>
+                <input type="text" id="outer_d" readonly style="background:#f9f9f9">
+            </div>
+        </div>
+        <p><small>CAD入力用メモ: 内径は <code><span id="inner_d_code">10</span>mm</code>、押し出し長さは <code><span id="len_code">10</span>mm</code> です。</small></p>
+    </div>
+</div>
 
-            const f = (c / (2 * Math.PI)) * Math.sqrt(S / (V * (L + delta)));
-            document.getElementById('frequency').innerText = f.toFixed(2);
+<script>
+    const c = 343; // 音速 m/s
+    const elements = ['freq', 'vol', 'rad', 'len', 'wall'];
+    const el = {};
+    elements.forEach(id => el[id] = document.getElementById(id));
+
+    function update(triggerId) {
+        let f = parseFloat(el.freq.value);
+        let V = parseFloat(el.vol.value) * 1e-6; // m3
+        let r = parseFloat(el.rad.value) * 1e-3; // m
+        let L = parseFloat(el.len.value) * 1e-3; // m
+        const S = Math.PI * Math.pow(r, 2);
+        const delta = 1.6 * r; // 開口端補正
+
+        if (triggerId === 'freq') {
+            // 周波数から容積を逆算
+            V = S / (Math.pow((2 * Math.PI * f) / c, 2) * (L + delta));
+            el.vol.value = (V * 1e6).toFixed(2);
+        } else {
+            // 他のパラメータから周波数を計算
+            f = (c / (2 * Math.PI)) * Math.sqrt(S / (V * (L + delta)));
+            el.freq.value = f.toFixed(0);
         }
-        calculate();
-    </script>
+
+        // 3Dパラメータ更新
+        const innerD = (r * 2 * 1000).toFixed(2);
+        const wall = parseFloat(el.wall.value);
+        el.outer_d.value = (parseFloat(innerD) + wall * 2).toFixed(2) + " mm";
+        document.getElementById('inner_d_code').innerText = innerD;
+        document.getElementById('len_code').innerText = (L * 1000).toFixed(2);
+    }
+
+    // すべての入力にイベントリスナーを設定
+    ['vol', 'rad', 'len'].forEach(id => {
+        el[id].addEventListener('input', () => update(id));
+    });
+    el.freq.addEventListener('input', () => update('freq'));
+    el.wall.addEventListener('input', () => update('wall'));
+
+    // 初期計算
+    update();
+</script>
+
 </body>
 </html>
