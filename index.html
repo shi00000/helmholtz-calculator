@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>Helmholtz Resonator Designer</title>
+    <style>
+        body { font-family: sans-serif; max-width: 600px; margin: 20px auto; padding: 0 10px; }
+        .input-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; }
+        input { width: 100%; padding: 8px; box-sizing: border-box; }
+        .result { background: #f0f4f8; padding: 15px; border-radius: 8px; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h1>ヘルムホルツ共鳴器 設計ツール</h1>
+    <div class="input-group">
+        <label>容積 V (cm³)</label>
+        <input type="number" id="volume" value="100" oninput="calculate()">
+    </div>
+    <div class="input-group">
+        <label>ネック半径 r (mm)</label>
+        <input type="number" id="radius" value="10" oninput="calculate()">
+    </div>
+    <div class="input-group">
+        <label>ネック長さ L (mm)</label>
+        <input type="number" id="length" value="20" oninput="calculate()">
+    </div>
+    <div class="result">
+        計算された共鳴周波数: <span id="frequency">-</span> Hz
+    </div>
+
+    <script>
+        function calculate() {
+            const V = parseFloat(document.getElementById('volume').value) * 1e-6; // m³に変換
+            const r = parseFloat(document.getElementById('radius').value) * 1e-3; // mに変換
+            const L = parseFloat(document.getElementById('length').value) * 1e-3; // mに変換
+            const c = 343; // 音速 m/s
+            const S = Math.PI * Math.pow(r, 2);
+            const delta = 1.6 * r; // 開口端補正（片側フランジあり想定）
+
+            const f = (c / (2 * Math.PI)) * Math.sqrt(S / (V * (L + delta)));
+            document.getElementById('frequency').innerText = f.toFixed(2);
+        }
+        calculate();
+    </script>
+</body>
+</html>
